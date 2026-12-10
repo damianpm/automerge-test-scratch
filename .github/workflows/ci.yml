@@ -33,3 +33,12 @@ jobs:
           target: any
           use-github-auto-merge: true
           exclude: fastify/github-action-merge-dependabot
+
+  probe:
+    name: Probe skip condition
+    if: >-
+      github.event_name == 'pull_request' &&
+      !contains(github.head_ref, '/security-major-')
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "would merge ${{ github.head_ref }}"
