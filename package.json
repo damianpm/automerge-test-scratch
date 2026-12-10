@@ -6,6 +6,6 @@
   "dependencies": {
     "lodash": "4.17.20",
     "marked": "0.3.6",
-    "json5": "0.5.1"
+    "json5": "2.2.3"
   }
 }
