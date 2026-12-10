@@ -1,0 +1,548 @@
+name: Test cooldown script
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "npm major old (expect hold=false)"
+        id: c0
+        env:
+          UPDATES: '[{"dependencyName":"marked","packageEcosystem":"npm_and_yarn","newVersion":"4.0.10","updateType":"version-update:semver-major"}]'
+          GH_TOKEN: ${{ github.token }}
+          NPM_MAJOR_DAYS: 14
+          ACTIONS_MAJOR_DAYS: 7
+        run: |
+          set -euo pipefail
+          hold=false
+          now=$(date +%s)
+          while IFS=$'\t' read -r name ecosystem version type; do
+            case "$type" in
+              version-update:semver-minor | version-update:semver-patch) continue ;;
+            esac
+            published=''
+            case "$ecosystem" in
+              npm_and_yarn)
+                days=$NPM_MAJOR_DAYS
+                published=$(npm view "$name" time --json 2>/dev/null | jq -r --arg v "$version" '.[$v] // empty' || true)
+                ;;
+              github_actions)
+                days=$ACTIONS_MAJOR_DAYS
+                repo=$(cut -d/ -f1-2 <<<"$name")
+                for tag in "v${version#v}" "${version#v}"; do
+                  published=$(gh api "repos/$repo/releases/tags/$tag" --jq '.published_at // empty' 2>/dev/null || true)
+                  [ -n "$published" ] && break
+                done
+                ;;
+              *)
+                days=0
+                ;;
+            esac
+            if [ -z "$published" ]; then
+              echo "::notice::Holding $name $version: its release date could not be resolved."
+              hold=true
+              continue
+            fi
+            age=$(((now - $(date -d "$published" +%s)) / 86400))
+            if [ "$age" -lt "$days" ]; then
+              echo "::notice::Holding $name $version: released $age days ago, inside the $days-day cooldown for major updates."
+              hold=true
+            else
+              echo "$name $version was released $age days ago, outside the $days-day cooldown."
+            fi
+          done < <(jq -r '.[] | [.dependencyName, .packageEcosystem, .newVersion, .updateType] | @tsv' <<<"$UPDATES")
+          echo "hold=$hold" >>"$GITHUB_OUTPUT"
+      - run: test "${{ steps.c0.outputs.hold }}" = "false"
+        if: always()
+      - name: "npm major inside window (expect hold=true)"
+        id: c1
+        env:
+          UPDATES: '[{"dependencyName":"marked","packageEcosystem":"npm_and_yarn","newVersion":"4.0.10","updateType":"version-update:semver-major"}]'
+          GH_TOKEN: ${{ github.token }}
+          NPM_MAJOR_DAYS: 99999
+          ACTIONS_MAJOR_DAYS: 7
+        run: |
+          set -euo pipefail
+          hold=false
+          now=$(date +%s)
+          while IFS=$'\t' read -r name ecosystem version type; do
+            case "$type" in
+              version-update:semver-minor | version-update:semver-patch) continue ;;
+            esac
+            published=''
+            case "$ecosystem" in
+              npm_and_yarn)
+                days=$NPM_MAJOR_DAYS
+                published=$(npm view "$name" time --json 2>/dev/null | jq -r --arg v "$version" '.[$v] // empty' || true)
+                ;;
+              github_actions)
+                days=$ACTIONS_MAJOR_DAYS
+                repo=$(cut -d/ -f1-2 <<<"$name")
+                for tag in "v${version#v}" "${version#v}"; do
+                  published=$(gh api "repos/$repo/releases/tags/$tag" --jq '.published_at // empty' 2>/dev/null || true)
+                  [ -n "$published" ] && break
+                done
+                ;;
+              *)
+                days=0
+                ;;
+            esac
+            if [ -z "$published" ]; then
+              echo "::notice::Holding $name $version: its release date could not be resolved."
+              hold=true
+              continue
+            fi
+            age=$(((now - $(date -d "$published" +%s)) / 86400))
+            if [ "$age" -lt "$days" ]; then
+              echo "::notice::Holding $name $version: released $age days ago, inside the $days-day cooldown for major updates."
+              hold=true
+            else
+              echo "$name $version was released $age days ago, outside the $days-day cooldown."
+            fi
+          done < <(jq -r '.[] | [.dependencyName, .packageEcosystem, .newVersion, .updateType] | @tsv' <<<"$UPDATES")
+          echo "hold=$hold" >>"$GITHUB_OUTPUT"
+      - run: test "${{ steps.c1.outputs.hold }}" = "true"
+        if: always()
+      - name: "npm minor (expect hold=false)"
+        id: c2
+        env:
+          UPDATES: '[{"dependencyName":"lodash","packageEcosystem":"npm_and_yarn","newVersion":"4.18.1","updateType":"version-update:semver-minor"}]'
+          GH_TOKEN: ${{ github.token }}
+          NPM_MAJOR_DAYS: 99999
+          ACTIONS_MAJOR_DAYS: 7
+        run: |
+          set -euo pipefail
+          hold=false
+          now=$(date +%s)
+          while IFS=$'\t' read -r name ecosystem version type; do
+            case "$type" in
+              version-update:semver-minor | version-update:semver-patch) continue ;;
+            esac
+            published=''
+            case "$ecosystem" in
+              npm_and_yarn)
+                days=$NPM_MAJOR_DAYS
+                published=$(npm view "$name" time --json 2>/dev/null | jq -r --arg v "$version" '.[$v] // empty' || true)
+                ;;
+              github_actions)
+                days=$ACTIONS_MAJOR_DAYS
+                repo=$(cut -d/ -f1-2 <<<"$name")
+                for tag in "v${version#v}" "${version#v}"; do
+                  published=$(gh api "repos/$repo/releases/tags/$tag" --jq '.published_at // empty' 2>/dev/null || true)
+                  [ -n "$published" ] && break
+                done
+                ;;
+              *)
+                days=0
+                ;;
+            esac
+            if [ -z "$published" ]; then
+              echo "::notice::Holding $name $version: its release date could not be resolved."
+              hold=true
+              continue
+            fi
+            age=$(((now - $(date -d "$published" +%s)) / 86400))
+            if [ "$age" -lt "$days" ]; then
+              echo "::notice::Holding $name $version: released $age days ago, inside the $days-day cooldown for major updates."
+              hold=true
+            else
+              echo "$name $version was released $age days ago, outside the $days-day cooldown."
+            fi
+          done < <(jq -r '.[] | [.dependencyName, .packageEcosystem, .newVersion, .updateType] | @tsv' <<<"$UPDATES")
+          echo "hold=$hold" >>"$GITHUB_OUTPUT"
+      - run: test "${{ steps.c2.outputs.hold }}" = "false"
+        if: always()
+      - name: "npm unknown package (expect hold=true)"
+        id: c3
+        env:
+          UPDATES: '[{"dependencyName":"@nope-zzz/does-not-exist-12345","packageEcosystem":"npm_and_yarn","newVersion":"2.0.0","updateType":"version-update:semver-major"}]'
+          GH_TOKEN: ${{ github.token }}
+          NPM_MAJOR_DAYS: 14
+          ACTIONS_MAJOR_DAYS: 7
+        run: |
+          set -euo pipefail
+          hold=false
+          now=$(date +%s)
+          while IFS=$'\t' read -r name ecosystem version type; do
+            case "$type" in
+              version-update:semver-minor | version-update:semver-patch) continue ;;
+            esac
+            published=''
+            case "$ecosystem" in
+              npm_and_yarn)
+                days=$NPM_MAJOR_DAYS
+                published=$(npm view "$name" time --json 2>/dev/null | jq -r --arg v "$version" '.[$v] // empty' || true)
+                ;;
+              github_actions)
+                days=$ACTIONS_MAJOR_DAYS
+                repo=$(cut -d/ -f1-2 <<<"$name")
+                for tag in "v${version#v}" "${version#v}"; do
+                  published=$(gh api "repos/$repo/releases/tags/$tag" --jq '.published_at // empty' 2>/dev/null || true)
+                  [ -n "$published" ] && break
+                done
+                ;;
+              *)
+                days=0
+                ;;
+            esac
+            if [ -z "$published" ]; then
+              echo "::notice::Holding $name $version: its release date could not be resolved."
+              hold=true
+              continue
+            fi
+            age=$(((now - $(date -d "$published" +%s)) / 86400))
+            if [ "$age" -lt "$days" ]; then
+              echo "::notice::Holding $name $version: released $age days ago, inside the $days-day cooldown for major updates."
+              hold=true
+            else
+              echo "$name $version was released $age days ago, outside the $days-day cooldown."
+            fi
+          done < <(jq -r '.[] | [.dependencyName, .packageEcosystem, .newVersion, .updateType] | @tsv' <<<"$UPDATES")
+          echo "hold=$hold" >>"$GITHUB_OUTPUT"
+      - run: test "${{ steps.c3.outputs.hold }}" = "true"
+        if: always()
+      - name: "npm scoped, no update type (expect hold=false)"
+        id: c4
+        env:
+          UPDATES: '[{"dependencyName":"@commitlint/cli","packageEcosystem":"npm_and_yarn","newVersion":"19.0.0","updateType":""}]'
+          GH_TOKEN: ${{ github.token }}
+          NPM_MAJOR_DAYS: 14
+          ACTIONS_MAJOR_DAYS: 7
+        run: |
+          set -euo pipefail
+          hold=false
+          now=$(date +%s)
+          while IFS=$'\t' read -r name ecosystem version type; do
+            case "$type" in
+              version-update:semver-minor | version-update:semver-patch) continue ;;
+            esac
+            published=''
+            case "$ecosystem" in
+              npm_and_yarn)
+                days=$NPM_MAJOR_DAYS
+                published=$(npm view "$name" time --json 2>/dev/null | jq -r --arg v "$version" '.[$v] // empty' || true)
+                ;;
+              github_actions)
+                days=$ACTIONS_MAJOR_DAYS
+                repo=$(cut -d/ -f1-2 <<<"$name")
+                for tag in "v${version#v}" "${version#v}"; do
+                  published=$(gh api "repos/$repo/releases/tags/$tag" --jq '.published_at // empty' 2>/dev/null || true)
+                  [ -n "$published" ] && break
+                done
+                ;;
+              *)
+                days=0
+                ;;
+            esac
+            if [ -z "$published" ]; then
+              echo "::notice::Holding $name $version: its release date could not be resolved."
+              hold=true
+              continue
+            fi
+            age=$(((now - $(date -d "$published" +%s)) / 86400))
+            if [ "$age" -lt "$days" ]; then
+              echo "::notice::Holding $name $version: released $age days ago, inside the $days-day cooldown for major updates."
+              hold=true
+            else
+              echo "$name $version was released $age days ago, outside the $days-day cooldown."
+            fi
+          done < <(jq -r '.[] | [.dependencyName, .packageEcosystem, .newVersion, .updateType] | @tsv' <<<"$UPDATES")
+          echo "hold=$hold" >>"$GITHUB_OUTPUT"
+      - run: test "${{ steps.c4.outputs.hold }}" = "false"
+        if: always()
+      - name: "actions major old (expect hold=false)"
+        id: c5
+        env:
+          UPDATES: '[{"dependencyName":"actions/checkout","packageEcosystem":"github_actions","newVersion":"4.0.0","updateType":"version-update:semver-major"}]'
+          GH_TOKEN: ${{ github.token }}
+          NPM_MAJOR_DAYS: 14
+          ACTIONS_MAJOR_DAYS: 7
+        run: |
+          set -euo pipefail
+          hold=false
+          now=$(date +%s)
+          while IFS=$'\t' read -r name ecosystem version type; do
+            case "$type" in
+              version-update:semver-minor | version-update:semver-patch) continue ;;
+            esac
+            published=''
+            case "$ecosystem" in
+              npm_and_yarn)
+                days=$NPM_MAJOR_DAYS
+                published=$(npm view "$name" time --json 2>/dev/null | jq -r --arg v "$version" '.[$v] // empty' || true)
+                ;;
+              github_actions)
+                days=$ACTIONS_MAJOR_DAYS
+                repo=$(cut -d/ -f1-2 <<<"$name")
+                for tag in "v${version#v}" "${version#v}"; do
+                  published=$(gh api "repos/$repo/releases/tags/$tag" --jq '.published_at // empty' 2>/dev/null || true)
+                  [ -n "$published" ] && break
+                done
+                ;;
+              *)
+                days=0
+                ;;
+            esac
+            if [ -z "$published" ]; then
+              echo "::notice::Holding $name $version: its release date could not be resolved."
+              hold=true
+              continue
+            fi
+            age=$(((now - $(date -d "$published" +%s)) / 86400))
+            if [ "$age" -lt "$days" ]; then
+              echo "::notice::Holding $name $version: released $age days ago, inside the $days-day cooldown for major updates."
+              hold=true
+            else
+              echo "$name $version was released $age days ago, outside the $days-day cooldown."
+            fi
+          done < <(jq -r '.[] | [.dependencyName, .packageEcosystem, .newVersion, .updateType] | @tsv' <<<"$UPDATES")
+          echo "hold=$hold" >>"$GITHUB_OUTPUT"
+      - run: test "${{ steps.c5.outputs.hold }}" = "false"
+        if: always()
+      - name: "actions subpath (expect hold=false)"
+        id: c6
+        env:
+          UPDATES: '[{"dependencyName":"github/codeql-action/init","packageEcosystem":"github_actions","newVersion":"3.0.0","updateType":"version-update:semver-major"}]'
+          GH_TOKEN: ${{ github.token }}
+          NPM_MAJOR_DAYS: 14
+          ACTIONS_MAJOR_DAYS: 7
+        run: |
+          set -euo pipefail
+          hold=false
+          now=$(date +%s)
+          while IFS=$'\t' read -r name ecosystem version type; do
+            case "$type" in
+              version-update:semver-minor | version-update:semver-patch) continue ;;
+            esac
+            published=''
+            case "$ecosystem" in
+              npm_and_yarn)
+                days=$NPM_MAJOR_DAYS
+                published=$(npm view "$name" time --json 2>/dev/null | jq -r --arg v "$version" '.[$v] // empty' || true)
+                ;;
+              github_actions)
+                days=$ACTIONS_MAJOR_DAYS
+                repo=$(cut -d/ -f1-2 <<<"$name")
+                for tag in "v${version#v}" "${version#v}"; do
+                  published=$(gh api "repos/$repo/releases/tags/$tag" --jq '.published_at // empty' 2>/dev/null || true)
+                  [ -n "$published" ] && break
+                done
+                ;;
+              *)
+                days=0
+                ;;
+            esac
+            if [ -z "$published" ]; then
+              echo "::notice::Holding $name $version: its release date could not be resolved."
+              hold=true
+              continue
+            fi
+            age=$(((now - $(date -d "$published" +%s)) / 86400))
+            if [ "$age" -lt "$days" ]; then
+              echo "::notice::Holding $name $version: released $age days ago, inside the $days-day cooldown for major updates."
+              hold=true
+            else
+              echo "$name $version was released $age days ago, outside the $days-day cooldown."
+            fi
+          done < <(jq -r '.[] | [.dependencyName, .packageEcosystem, .newVersion, .updateType] | @tsv' <<<"$UPDATES")
+          echo "hold=$hold" >>"$GITHUB_OUTPUT"
+      - run: test "${{ steps.c6.outputs.hold }}" = "false"
+        if: always()
+      - name: "actions unknown tag (expect hold=true)"
+        id: c7
+        env:
+          UPDATES: '[{"dependencyName":"actions/checkout","packageEcosystem":"github_actions","newVersion":"999.0.0","updateType":"version-update:semver-major"}]'
+          GH_TOKEN: ${{ github.token }}
+          NPM_MAJOR_DAYS: 14
+          ACTIONS_MAJOR_DAYS: 7
+        run: |
+          set -euo pipefail
+          hold=false
+          now=$(date +%s)
+          while IFS=$'\t' read -r name ecosystem version type; do
+            case "$type" in
+              version-update:semver-minor | version-update:semver-patch) continue ;;
+            esac
+            published=''
+            case "$ecosystem" in
+              npm_and_yarn)
+                days=$NPM_MAJOR_DAYS
+                published=$(npm view "$name" time --json 2>/dev/null | jq -r --arg v "$version" '.[$v] // empty' || true)
+                ;;
+              github_actions)
+                days=$ACTIONS_MAJOR_DAYS
+                repo=$(cut -d/ -f1-2 <<<"$name")
+                for tag in "v${version#v}" "${version#v}"; do
+                  published=$(gh api "repos/$repo/releases/tags/$tag" --jq '.published_at // empty' 2>/dev/null || true)
+                  [ -n "$published" ] && break
+                done
+                ;;
+              *)
+                days=0
+                ;;
+            esac
+            if [ -z "$published" ]; then
+              echo "::notice::Holding $name $version: its release date could not be resolved."
+              hold=true
+              continue
+            fi
+            age=$(((now - $(date -d "$published" +%s)) / 86400))
+            if [ "$age" -lt "$days" ]; then
+              echo "::notice::Holding $name $version: released $age days ago, inside the $days-day cooldown for major updates."
+              hold=true
+            else
+              echo "$name $version was released $age days ago, outside the $days-day cooldown."
+            fi
+          done < <(jq -r '.[] | [.dependencyName, .packageEcosystem, .newVersion, .updateType] | @tsv' <<<"$UPDATES")
+          echo "hold=$hold" >>"$GITHUB_OUTPUT"
+      - run: test "${{ steps.c7.outputs.hold }}" = "true"
+        if: always()
+      - name: "group: minor plus unresolved major (expect hold=true)"
+        id: c8
+        env:
+          UPDATES: '[{"dependencyName":"lodash","packageEcosystem":"npm_and_yarn","newVersion":"4.18.1","updateType":"version-update:semver-patch"},{"dependencyName":"marked","packageEcosystem":"npm_and_yarn","newVersion":"999.0.0","updateType":"version-update:semver-major"}]'
+          GH_TOKEN: ${{ github.token }}
+          NPM_MAJOR_DAYS: 14
+          ACTIONS_MAJOR_DAYS: 7
+        run: |
+          set -euo pipefail
+          hold=false
+          now=$(date +%s)
+          while IFS=$'\t' read -r name ecosystem version type; do
+            case "$type" in
+              version-update:semver-minor | version-update:semver-patch) continue ;;
+            esac
+            published=''
+            case "$ecosystem" in
+              npm_and_yarn)
+                days=$NPM_MAJOR_DAYS
+                published=$(npm view "$name" time --json 2>/dev/null | jq -r --arg v "$version" '.[$v] // empty' || true)
+                ;;
+              github_actions)
+                days=$ACTIONS_MAJOR_DAYS
+                repo=$(cut -d/ -f1-2 <<<"$name")
+                for tag in "v${version#v}" "${version#v}"; do
+                  published=$(gh api "repos/$repo/releases/tags/$tag" --jq '.published_at // empty' 2>/dev/null || true)
+                  [ -n "$published" ] && break
+                done
+                ;;
+              *)
+                days=0
+                ;;
+            esac
+            if [ -z "$published" ]; then
+              echo "::notice::Holding $name $version: its release date could not be resolved."
+              hold=true
+              continue
+            fi
+            age=$(((now - $(date -d "$published" +%s)) / 86400))
+            if [ "$age" -lt "$days" ]; then
+              echo "::notice::Holding $name $version: released $age days ago, inside the $days-day cooldown for major updates."
+              hold=true
+            else
+              echo "$name $version was released $age days ago, outside the $days-day cooldown."
+            fi
+          done < <(jq -r '.[] | [.dependencyName, .packageEcosystem, .newVersion, .updateType] | @tsv' <<<"$UPDATES")
+          echo "hold=$hold" >>"$GITHUB_OUTPUT"
+      - run: test "${{ steps.c8.outputs.hold }}" = "true"
+        if: always()
+      - name: "other ecosystem (expect hold=true)"
+        id: c9
+        env:
+          UPDATES: '[{"dependencyName":"x","packageEcosystem":"docker","newVersion":"2","updateType":"version-update:semver-major"}]'
+          GH_TOKEN: ${{ github.token }}
+          NPM_MAJOR_DAYS: 14
+          ACTIONS_MAJOR_DAYS: 7
+        run: |
+          set -euo pipefail
+          hold=false
+          now=$(date +%s)
+          while IFS=$'\t' read -r name ecosystem version type; do
+            case "$type" in
+              version-update:semver-minor | version-update:semver-patch) continue ;;
+            esac
+            published=''
+            case "$ecosystem" in
+              npm_and_yarn)
+                days=$NPM_MAJOR_DAYS
+                published=$(npm view "$name" time --json 2>/dev/null | jq -r --arg v "$version" '.[$v] // empty' || true)
+                ;;
+              github_actions)
+                days=$ACTIONS_MAJOR_DAYS
+                repo=$(cut -d/ -f1-2 <<<"$name")
+                for tag in "v${version#v}" "${version#v}"; do
+                  published=$(gh api "repos/$repo/releases/tags/$tag" --jq '.published_at // empty' 2>/dev/null || true)
+                  [ -n "$published" ] && break
+                done
+                ;;
+              *)
+                days=0
+                ;;
+            esac
+            if [ -z "$published" ]; then
+              echo "::notice::Holding $name $version: its release date could not be resolved."
+              hold=true
+              continue
+            fi
+            age=$(((now - $(date -d "$published" +%s)) / 86400))
+            if [ "$age" -lt "$days" ]; then
+              echo "::notice::Holding $name $version: released $age days ago, inside the $days-day cooldown for major updates."
+              hold=true
+            else
+              echo "$name $version was released $age days ago, outside the $days-day cooldown."
+            fi
+          done < <(jq -r '.[] | [.dependencyName, .packageEcosystem, .newVersion, .updateType] | @tsv' <<<"$UPDATES")
+          echo "hold=$hold" >>"$GITHUB_OUTPUT"
+      - run: test "${{ steps.c9.outputs.hold }}" = "true"
+        if: always()
+      - name: "empty list (expect hold=false)"
+        id: c10
+        env:
+          UPDATES: '[]'
+          GH_TOKEN: ${{ github.token }}
+          NPM_MAJOR_DAYS: 14
+          ACTIONS_MAJOR_DAYS: 7
+        run: |
+          set -euo pipefail
+          hold=false
+          now=$(date +%s)
+          while IFS=$'\t' read -r name ecosystem version type; do
+            case "$type" in
+              version-update:semver-minor | version-update:semver-patch) continue ;;
+            esac
+            published=''
+            case "$ecosystem" in
+              npm_and_yarn)
+                days=$NPM_MAJOR_DAYS
+                published=$(npm view "$name" time --json 2>/dev/null | jq -r --arg v "$version" '.[$v] // empty' || true)
+                ;;
+              github_actions)
+                days=$ACTIONS_MAJOR_DAYS
+                repo=$(cut -d/ -f1-2 <<<"$name")
+                for tag in "v${version#v}" "${version#v}"; do
+                  published=$(gh api "repos/$repo/releases/tags/$tag" --jq '.published_at // empty' 2>/dev/null || true)
+                  [ -n "$published" ] && break
+                done
+                ;;
+              *)
+                days=0
+                ;;
+            esac
+            if [ -z "$published" ]; then
+              echo "::notice::Holding $name $version: its release date could not be resolved."
+              hold=true
+              continue
+            fi
+            age=$(((now - $(date -d "$published" +%s)) / 86400))
+            if [ "$age" -lt "$days" ]; then
+              echo "::notice::Holding $name $version: released $age days ago, inside the $days-day cooldown for major updates."
+              hold=true
+            else
+              echo "$name $version was released $age days ago, outside the $days-day cooldown."
+            fi
+          done < <(jq -r '.[] | [.dependencyName, .packageEcosystem, .newVersion, .updateType] | @tsv' <<<"$UPDATES")
+          echo "hold=$hold" >>"$GITHUB_OUTPUT"
+      - run: test "${{ steps.c10.outputs.hold }}" = "false"
+        if: always()

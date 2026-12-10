@@ -21,31 +21,71 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.user.login == 'dependabot[bot]' &&
-      github.actor == 'dependabot[bot]' &&
-      !contains(github.head_ref, '/security-major-')
+      github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
       contents: write
     steps:
-      - uses: fastify/github-action-merge-dependabot@73ec4cbb5e56df5591eae286972d5b2201ffe90f # v3.15.0
+      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        id: metadata
+      # Dependabot security updates skip the release cooldown set in
+      # dependabot.yml. Patch and minor ones may, but a major update waits out
+      # the same window as any other major. Auto-merge stays off while a major
+      # in the pull request is inside its window, or when its release date
+      # can't be resolved. The "Recheck held Dependabot updates" workflow
+      # re-runs this job daily, so a held update merges once the window passes.
+      # Keep the two windows below in step with dependabot.yml.
+      - name: Check the cooldown for major updates
+        id: cooldown
+        env:
+          UPDATES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+          GH_TOKEN: ${{ github.token }}
+          NPM_MAJOR_DAYS: 14
+          ACTIONS_MAJOR_DAYS: 7
+        run: |
+          set -euo pipefail
+          hold=false
+          now=$(date +%s)
+          while IFS=$'\t' read -r name ecosystem version type; do
+            case "$type" in
+              version-update:semver-minor | version-update:semver-patch) continue ;;
+            esac
+            published=''
+            case "$ecosystem" in
+              npm_and_yarn)
+                days=$NPM_MAJOR_DAYS
+                published=$(npm view "$name" time --json 2>/dev/null | jq -r --arg v "$version" '.[$v] // empty' || true)
+                ;;
+              github_actions)
+                days=$ACTIONS_MAJOR_DAYS
+                repo=$(cut -d/ -f1-2 <<<"$name")
+                for tag in "v${version#v}" "${version#v}"; do
+                  published=$(gh api "repos/$repo/releases/tags/$tag" --jq '.published_at // empty' 2>/dev/null || true)
+                  [ -n "$published" ] && break
+                done
+                ;;
+              *)
+                days=0
+                ;;
+            esac
+            if [ -z "$published" ]; then
+              echo "::notice::Holding $name $version: its release date could not be resolved."
+              hold=true
+              continue
+            fi
+            age=$(((now - $(date -d "$published" +%s)) / 86400))
+            if [ "$age" -lt "$days" ]; then
+              echo "::notice::Holding $name $version: released $age days ago, inside the $days-day cooldown for major updates."
+              hold=true
+            else
+              echo "$name $version was released $age days ago, outside the $days-day cooldown."
+            fi
+          done < <(jq -r '.[] | [.dependencyName, .packageEcosystem, .newVersion, .updateType] | @tsv' <<<"$UPDATES")
+          echo "hold=$hold" >>"$GITHUB_OUTPUT"
+      - name: Enable auto-merge
+        if: steps.cooldown.outputs.hold == 'false'
+        uses: fastify/github-action-merge-dependabot@73ec4cbb5e56df5591eae286972d5b2201ffe90f # v3.15.0
         with:
           target: any
           use-github-auto-merge: true
-          exclude: fastify/github-action-merge-dependabot
-
-  probe:
-    name: Probe skip condition
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    steps:
-      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-        id: metadata
-      - run: echo "update-type=${{ steps.metadata.outputs.update-type }}"
-      - name: Would merge
-        if: >-
-          !(steps.metadata.outputs.update-type == 'version-update:semver-major' &&
-          contains(github.event.pull_request.body, 'automated security fix PRs'))
-        run: echo "would merge"
