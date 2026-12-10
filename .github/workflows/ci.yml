@@ -41,7 +41,7 @@ jobs:
         env:
           UPDATES: ${{ steps.metadata.outputs.updated-dependencies-json }}
           GH_TOKEN: ${{ github.token }}
-          NPM_MAJOR_DAYS: 14
+          NPM_MAJOR_DAYS: 99999
           ACTIONS_MAJOR_DAYS: 7
         run: |
           set -euo pipefail
