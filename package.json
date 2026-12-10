@@ -5,7 +5,7 @@
   "type": "module",
   "dependencies": {
     "lodash": "4.17.20",
-    "marked": "0.3.6",
+    "marked": "4.0.10",
     "json5": "0.5.1"
   }
 }
