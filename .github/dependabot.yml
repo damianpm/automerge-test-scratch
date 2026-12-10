@@ -7,8 +7,3 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 14
-    groups:
-      security-major:
-        applies-to: security-updates
-        update-types:
-          - major
