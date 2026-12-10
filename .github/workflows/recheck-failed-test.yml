@@ -1,0 +1,40 @@
+name: Recheck failed (test)
+
+# The merge job in ci.yml leaves auto-merge off while a major update is inside
+# its release cooldown, and it only runs when a pull request changes. This
+# workflow re-runs that job once a day for every open Dependabot pull request
+# it held, so the update merges once the cooldown has passed.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recheck:
+    name: Re-run held merge jobs
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - name: Re-run merge jobs that held a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh pr list --app dependabot --state open --json number,headRefOid \
+            --jq '.[] | [.number, .headRefOid] | @tsv' |
+            while IFS=$'\t' read -r number sha; do
+              run=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$sha" \
+                --jq '.workflow_runs[0].id // empty')
+              [ -n "$run" ] || continue
+              job=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs" \
+                --jq '.jobs[] | select(any(.steps[]?; .name == "Enable auto-merge" and .conclusion == "failure")) | .id')
+              [ -n "$job" ] || continue
+              echo "Re-running the merge job for pull request #$number"
+              gh api -X POST "repos/$GH_REPO/actions/jobs/$job/rerun" ||
+                echo "::warning::Could not re-run the merge job for pull request #$number"
+            done
