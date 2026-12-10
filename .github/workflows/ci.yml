@@ -36,9 +36,17 @@ jobs:
 
   probe:
     name: Probe skip condition
-    if: >-
-      github.event_name == 'pull_request' &&
-      !contains(github.head_ref, '/security-major-')
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
     steps:
-      - run: echo "would merge ${{ github.head_ref }}"
+      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        id: metadata
+      - run: echo "update-type=${{ steps.metadata.outputs.update-type }}"
+      - name: Would merge
+        if: >-
+          !contains(github.event.pull_request.title, 'security-major') &&
+          !(steps.metadata.outputs.update-type == 'version-update:semver-major' &&
+          contains(github.event.pull_request.body, 'automated security fix PRs'))
+        run: echo "would merge"
