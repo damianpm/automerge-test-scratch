@@ -46,7 +46,6 @@ jobs:
       - run: echo "update-type=${{ steps.metadata.outputs.update-type }}"
       - name: Would merge
         if: >-
-          !contains(github.event.pull_request.title, 'security-major') &&
           !(steps.metadata.outputs.update-type == 'version-update:semver-major' &&
           contains(github.event.pull_request.body, 'automated security fix PRs'))
         run: echo "would merge"
